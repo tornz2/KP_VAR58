@@ -8,6 +8,7 @@
 #define M_MAX 59
 #define MIN_VALUES 0
 #define SAVING_AT 100
+#define EVENTS_THRESHOLD 50
 
 // Структура для хранения 1 события системы контроля доступа
 typedef struct {
@@ -20,7 +21,9 @@ typedef struct {
 
 // Объявление функций
 Event parsing_event(const char *line);
-
+int delete_copies(Event *buffer, int count);
+void sort_events(Event *buffer, int count);
+void find_events(Event *buffer, int count, int threshold);
 
 int main(){
     setlocale(LC_ALL, ".UTF8");
@@ -60,17 +63,23 @@ int main(){
 
     if (count >= SAVING_AT) {
             printf("Набрано %d строк", count);
+            count = delete_copies(buffer, count);
+            sort_events(buffer, count);
+            find_events(buffer, count, EVENTS_THRESHOLD);
             count = 0;
         }
 
     if (count > 0) {
         printf("Ввод завершен. Свободных строк: %d. Они будут сохранены\n", count);
+        count = delete_copies(buffer, count);
+        sort_events(buffer, count);
+        find_events(buffer, count, EVENTS_THRESHOLD);
         count = 0;
     }
 
     printf("Всего строк: %d\n", recorded);
 
-
+    
     return 0;
 }
 
@@ -117,3 +126,88 @@ Event parsing_event(const char *line){
 
     return pattern;
 }
+
+
+// Если node = events, а разница failures <= 1.
+// Возвращает новое количество записей.
+int delete_copies(Event *buffer, int count) {
+    int variance;
+
+    if (buffer == NULL || count <= 0) {
+        return 0;
+    }
+
+    for (int i = 0; i < count; i++) {
+        for (int j = i + 1; j < count; j++) {
+            variance = buffer[i].failures - buffer[j].failures;
+            if (variance < 0) {
+                variance = -variance;
+            }
+
+            if (buffer[i].node == buffer[j].node &&
+                buffer[i].events == buffer[j].events &&
+                variance <= 1) {
+                for (int g = j; g < count - 1; g++) {
+                    buffer[g] = buffer[g + 1];
+                }
+                count--;
+                j--;
+                }
+        }
+    }
+
+    return count;
+}
+
+// Сортирует записи по убыванию относительно failures
+void sort_events(Event *buffer, int count) {
+    Event temp;
+
+    for (int i = 0; i < count - 1; i++) {
+        for (int j = 0; j < count - i - 1; j++) {
+            if (buffer[j].failures < buffer[j + 1].failures) {
+                temp = buffer[j];
+                buffer[j] = buffer[j + 1];
+                buffer[j + 1] = temp;
+            }
+        }
+    }
+}
+
+// Выводит все event > threshold
+void find_events(Event *buffer, int count, int threshold) {
+    int i;
+    int found = 0;
+
+    printf("Записи events > %d:\n", threshold);
+    if (buffer == NULL || count <= 0) {
+        printf("  [Empty].\n");
+        return;
+    }
+
+    for (i = 0; i < count; i++) {
+        if (buffer[i].events > threshold) {
+            printf("  %02d:%02d | node = %d | events = %d | failures = %d\n",
+                   buffer[i].h, buffer[i].m, buffer[i].node, buffer[i].events, buffer[i].failures);
+            found = 1;
+        }
+    }
+
+    if (found == 0) {
+        printf("  Ничего не найдено.\n");
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
