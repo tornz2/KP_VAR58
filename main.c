@@ -24,6 +24,7 @@ Event parsing_event(const char *line);
 int delete_copies(Event *buffer, int count);
 void sort_events(Event *buffer, int count);
 void find_events(Event *buffer, int count, int threshold);
+void save_events(const char *name, Event *buffer, int count);
 
 int main(){
     setlocale(LC_ALL, ".UTF8");
@@ -66,6 +67,7 @@ int main(){
             count = delete_copies(buffer, count);
             sort_events(buffer, count);
             find_events(buffer, count, EVENTS_THRESHOLD);
+            save_events("archive.txt", buffer, count);
             count = 0;
         }
 
@@ -74,6 +76,7 @@ int main(){
         count = delete_copies(buffer, count);
         sort_events(buffer, count);
         find_events(buffer, count, EVENTS_THRESHOLD);
+        save_events("archive.txt", buffer, count);
         count = 0;
     }
 
@@ -188,7 +191,7 @@ void find_events(Event *buffer, int count, int threshold) {
     for (i = 0; i < count; i++) {
         if (buffer[i].events > threshold) {
             printf("  %02d:%02d | node = %d | events = %d | failures = %d\n",
-                   buffer[i].h, buffer[i].m, buffer[i].node, buffer[i].events, buffer[i].failures);
+                buffer[i].h, buffer[i].m, buffer[i].node, buffer[i].events, buffer[i].failures);
             found = 1;
         }
     }
@@ -199,6 +202,24 @@ void find_events(Event *buffer, int count, int threshold) {
 }
 
 
+// Сохраняет buffer в конец файла name
+void save_events(const char *name, Event *buffer, int count) {
+    FILE *file;
+
+    file = fopen(name, "a");
+
+    if (file == NULL) {
+        printf("Не удалось открыть %s\n", name);
+        return;
+    }
+
+    for (int i = 0; i < count; i++) {
+        fprintf(file, "%02d:%02d %d %d %d\n", buffer[i].h, buffer[i].m, buffer[i].node, 
+            buffer[i].events, buffer[i].failures);
+    }
+
+    fclose(file);
+}
 
 
 
