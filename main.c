@@ -9,6 +9,7 @@
 #define MIN_VALUES 0
 #define SAVING_AT 100
 #define EVENTS_THRESHOLD 50
+#define FILE_NAME "archive.txt"
 
 // Структура для хранения 1 события системы контроля доступа
 typedef struct {
@@ -60,23 +61,23 @@ int main(){
         } else {
             printf("Введите строку: HH:MM node events failures (Строго 5 элеметов). Пустая строка - выход\n");
         }
-    }
 
-    if (count >= SAVING_AT) {
+        if (count >= SAVING_AT) {
             printf("Набрано %d строк", count);
             count = delete_copies(buffer, count);
             sort_events(buffer, count);
             find_events(buffer, count, EVENTS_THRESHOLD);
-            save_events("archive.txt", buffer, count);
+            save_events(FILE_NAME, buffer, count);
             count = 0;
         }
+    }
 
     if (count > 0) {
         printf("Ввод завершен. Свободных строк: %d. Они будут сохранены\n", count);
         count = delete_copies(buffer, count);
         sort_events(buffer, count);
         find_events(buffer, count, EVENTS_THRESHOLD);
-        save_events("archive.txt", buffer, count);
+        save_events(FILE_NAME, buffer, count);
         count = 0;
     }
 
@@ -205,6 +206,10 @@ void find_events(Event *buffer, int count, int threshold) {
 // Сохраняет buffer в конец файла name
 void save_events(const char *name, Event *buffer, int count) {
     FILE *file;
+
+    if (name == NULL || buffer == NULL || count <= 0) {
+        return;
+    }
 
     file = fopen(name, "a");
 
