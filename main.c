@@ -33,7 +33,7 @@ int main(){
     Event buffer[SAVING_AT];
     Event item;
     char line[MAX_LINE_LEN];
-    int count = 0, recorded = 0, save_count = 0, count_b, deleted;
+    int count = 0, recorded = 0, save_count = 0, count_b, deleted, deleted_all = 0;
 
     printf("Система контроля доступа (вариант 58).\n");
     printf("Введите строку: HH:MM node events failures. Пустая строка - выход\n");
@@ -67,6 +67,7 @@ int main(){
             count_b = count;
             count = delete_copies(buffer, count);
             deleted = count_b - count;
+            deleted_all += deleted;
             sort_events(buffer, count);
             find_events(buffer, count, EVENTS_THRESHOLD);
             save_events(FILE_NAME, buffer, count);
@@ -79,6 +80,7 @@ int main(){
         count_b = count;
         count = delete_copies(buffer, count);
         deleted = count_b - count;
+        deleted_all += deleted;
         sort_events(buffer, count);
         find_events(buffer, count, EVENTS_THRESHOLD);
         save_events(FILE_NAME, buffer, count);
@@ -86,8 +88,8 @@ int main(){
     }
 
     printf("Всего строк: %d\n", recorded);
-    printf("Найдено копий: %d", deleted);
-    printf("Сохранено: %d", save_count);
+    printf("Найдено копий в текущей сутне: %d\nВсего копий: %d", deleted, deleted_all);
+    printf("Сохранено: %d\n", save_count);
 
     
     return 0;
