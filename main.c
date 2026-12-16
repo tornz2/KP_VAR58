@@ -9,6 +9,7 @@
 #define MIN_VALUES 0
 #define SAVING_AT 100
 #define EVENTS_THRESHOLD 50
+#define E 1
 #define FILE_NAME "archive.txt"
 
 // Структура для хранения 1 события системы контроля доступа
@@ -22,19 +23,24 @@ typedef struct {
 
 // Объявление функций
 Event parsing_event(const char *line);
-int delete_copies(Event *buffer, int count);
+int delete_copies(const Event *buffer, int buffer_count, Event *new_buffer, int e);
 void sort_events(Event *buffer, int count);
-void find_events(Event *buffer, int count, int threshold);
-int save_events(const char *name, Event *buffer, int count);
+int find_events(const Event *buffer, int count, int threshold, Event *found, int max_found);
+int save_events(const char *name, const Event *buffer, int count);
+void buffer_processing(const Event *buffer, int count, 
+    const char *file_name, int threshold, int e, int *deleted, int *saved);
 
-
-int main(){
+int main(void) {
     setlocale(LC_ALL, ".UTF8");
 
     Event buffer[SAVING_AT];
     Event item;
     char line[MAX_LINE_LEN];
-    int count = 0, recorded = 0, save_count = 0, count_b = 0, deleted = 0, deleted_all = 0;
+    int count = 0;
+    int recorded = 0;
+    int save_count = 0;
+    int deleted = 0;
+    int deleted_all = 0;
 
     printf("Система контроля доступа (вариант 58).\n");
     printf("Введите строку: HH:MM node events failures. Пустая строка - выход\n");
@@ -48,11 +54,11 @@ int main(){
 
         if (item.h < 0 || item.m < 0) {
             printf("Дата записывается в формате HH:MM, "
-                "также дата не может быть отрицательной и должна лежать в 24-часовом формате (Например 12:01)\n");
+                   "также дата не может быть отрицательной и должна лежать в 24-часовом формате (Например 12:01)\n");
         }
         if (item.node < 0 || item.events < 0 || item.failures < 0) {
             printf("Node, Events, Failures не могут быть отрицательными"
-                " и их количество всегда 3 (Например 12 9 58)\n");
+                   " и их количество всегда 3 (Например 12 9 58)\n");
         }
         if (item.h >= 0 && item.m >= 0 && item.node >= 0 && item.events >= 0 && item.failures >= 0) {
             buffer[count] = item;
@@ -64,28 +70,34 @@ int main(){
         }
 
         if (count >= SAVING_AT) {
+            int saved = 0;
             printf("Набрано %d строк\n", count);
-            count_b = count;
-            count = delete_copies(buffer, count);
-            deleted = count_b - count;
+            buffer_processing(buffer, count, FILE_NAME, EVENTS_THRESHOLD,
+                           E, &deleted, &saved);
+            if (saved < 0) {
+                printf("Не удалось открыть %s\n", FILE_NAME);
+            } else {
+                save_count += saved;
+            }
             deleted_all += deleted;
-            sort_events(buffer, count);
-            find_events(buffer, count, EVENTS_THRESHOLD);
-            save_count += save_events(FILE_NAME, buffer, count);
             count = 0;
         }
     }
 
     if (count > 0) {
+        int saved = 0;
         printf("Ввод завершен. Свободных строк: %d. Они будут сохранены\n", count);
-        count_b = count;
-        count = delete_copies(buffer, count);
-        deleted = count_b - count;
+        buffer_processing(buffer, count, FILE_NAME, EVENTS_THRESHOLD,
+                       E, &deleted, &saved);
+        if (saved < 0) {
+            printf("Не удалось открыть %s\n", FILE_NAME);
+        } else {
+            save_count += saved;
+        }
         deleted_all += deleted;
-        sort_events(buffer, count);
-        find_events(buffer, count, EVENTS_THRESHOLD);
-        save_count += save_events(FILE_NAME, buffer, count);
         count = 0;
+    } else {
+        deleted = 0;
     }
 
     printf("Всего строк: %d\n", recorded);
@@ -96,10 +108,52 @@ int main(){
     return 0;
 }
 
-// Функция для разбора строки
-Event parsing_event(const char *line){
-    Event pattern;
+// Обрабатывает накопленный буфер без изменения исходного массива buffer
+void buffer_processing(const Event *buffer, int count, const char *file_name,
+                    int threshold, int e, int *deleted, int *saved) {
+    Event archive_buffer[SAVING_AT];
+    Event found[SAVING_AT];
+    int filtered_count;
+    int found_count;
 
+    if (deleted != NULL) {
+        *deleted = 0;
+    }
+    if (saved != NULL) {
+        *saved = 0;
+    }
+    if (buffer == NULL || count <= 0) {
+        printf("Записи events > %d:\n  [Empty].\n", threshold);
+        return;
+    }
+
+    filtered_count = delete_copies(buffer, count, archive_buffer, e);
+    if (deleted != NULL) {
+        *deleted = count - filtered_count;
+    }
+
+    sort_events(archive_buffer, filtered_count);
+
+    found_count = find_events(archive_buffer, filtered_count, threshold, found, SAVING_AT);
+    printf("Записи events > %d:\n", threshold);
+    if (found_count <= 0) {
+        printf("  Ничего не найдено.\n");
+    } else {
+        for (int i = 0; i < found_count; i++) {
+            printf("  %02d:%02d | node = %d | events = %d | failures = %d\n",
+                   found[i].h, found[i].m, found[i].node,
+                   found[i].events, found[i].failures);
+        }
+    }
+
+    if (saved != NULL) {
+        *saved = save_events(file_name, archive_buffer, filtered_count);
+    }
+}
+
+// Функция для разбора строки
+Event parsing_event(const char *line) {
+    Event pattern;
     int count_of_values;
 
     pattern.h = 0;
@@ -112,8 +166,8 @@ Event parsing_event(const char *line){
         return pattern;
     }
 
-    count_of_values = sscanf(line, "%d:%d %d %d %d",
-                    &pattern.h, &pattern.m, &pattern.node, &pattern.events, &pattern.failures);
+    count_of_values = sscanf(line, "%d:%d %d %d %d", &pattern.h, &pattern.m, 
+        &pattern.node, &pattern.events, &pattern.failures);
 
     if (count_of_values != 5) {
         pattern.h = -1;
@@ -125,12 +179,15 @@ Event parsing_event(const char *line){
     }
 
     if (pattern.h < H_MIN || pattern.h > H_MAX ||
-        pattern.m < M_MIN || pattern.m > M_MAX || line[0] < '0' || line[0] > '9' || line[1] < '0' || 
-        line[1] > '9' || line[2] != ':' || line[3] < '0' || line[3] > '9' || 
+        pattern.m < M_MIN || pattern.m > M_MAX ||
+        line[0] < '0' || line[0] > '9' ||
+        line[1] < '0' || line[1] > '9' ||
+        line[2] != ':' ||
+        line[3] < '0' || line[3] > '9' ||
         line[4] < '0' || line[4] > '9') {
         pattern.h = -1;
         pattern.m = -1;
-        }
+    }
 
     if (pattern.node < MIN_VALUES || pattern.events < MIN_VALUES || pattern.failures < MIN_VALUES) {
         pattern.node = -1;
@@ -142,43 +199,46 @@ Event parsing_event(const char *line){
     return pattern;
 }
 
+// Копирует уникальные записи из buffer в new_buffer (Если node = events,
+// а |failures_i - failures_j| <= e). Возвращает число записей в new_buffer.
+int delete_copies(const Event *buffer, int buffer_count, Event *new_buffer, int e) {
+    int new_buffer_count = 0;
 
-// Удаляет копии (Если node = events, а разница failures <= 1).
-// Возвращает новое количество записей.
-int delete_copies(Event *buffer, int count) {
-    int variance;
-
-    if (buffer == NULL || count <= 0) {
+    if (buffer == NULL || new_buffer == NULL || buffer_count <= 0 || e < 0) {
         return 0;
     }
 
-    for (int i = 0; i < count; i++) {
-        for (int j = i + 1; j < count; j++) {
-            variance = buffer[i].failures - buffer[j].failures;
+    for (int i = 0; i < buffer_count; i++) {
+        int is_copy = 0;
+        for (int j = 0; j < new_buffer_count; j++) {
+            int variance = new_buffer[j].failures - buffer[i].failures;
             if (variance < 0) {
                 variance = -variance;
             }
-            if (buffer[i].node == buffer[j].node &&
-                buffer[i].events == buffer[j].events &&
-                variance <= 1) {
-                for (int g = j; g < count - 1; g++) {
-                    buffer[g] = buffer[g + 1];
-                }
-
-                count--;
-                j--;
-
-                }
+            if (new_buffer[j].node == buffer[i].node &&
+                new_buffer[j].events == buffer[i].events &&
+                variance <= e) {
+                is_copy = 1;
+                break;
+            }
+        }
+        if (!is_copy) {
+            new_buffer[new_buffer_count] = buffer[i];
+            new_buffer_count++;
         }
     }
 
-
-    return count;
+    
+    return new_buffer_count;
 }
 
 // Сортирует записи по убыванию относительно failures
 void sort_events(Event *buffer, int count) {
     Event temp;
+
+    if (buffer == NULL || count <= 1) {
+        return;
+    }
 
     for (int i = 0; i < count - 1; i++) {
         for (int j = 0; j < count - i - 1; j++) {
@@ -191,52 +251,48 @@ void sort_events(Event *buffer, int count) {
     }
 }
 
-// Выводит все event > threshold
-void find_events(Event *buffer, int count, int threshold) {
-    int i;
-    int found = 0;
+// Записывает в found все events > threshold и возвращает их количество
+int find_events(const Event *buffer, int count, int threshold, Event *found, int max_found) {
+    int found_count = 0;
 
-    printf("Записи events > %d:\n", threshold);
-    if (buffer == NULL || count <= 0) {
-        printf("  [Empty].\n");
-        return;
+    if (buffer == NULL || found == NULL || count <= 0 || max_found <= 0) {
+        return 0;
     }
 
-    for (i = 0; i < count; i++) {
+    for (int i = 0; i < count && found_count < max_found; i++) {
         if (buffer[i].events > threshold) {
-            printf("  %02d:%02d | node = %d | events = %d | failures = %d\n",
-                buffer[i].h, buffer[i].m, buffer[i].node, buffer[i].events, buffer[i].failures);
-            found = 1;
+            found[found_count] = buffer[i];
+            found_count++;
         }
     }
 
-    if (found == 0) {
-        printf("  Ничего не найдено.\n");
-    }
+
+    return found_count;
 }
 
-// Сохраняет buffer в конец файла name
-// Возвращает колличество сохраненных строк
-int save_events(const char *name, Event *buffer, int count) {
+// Сохраняет buffer в конец файла name; возвращает число записанных строк или -1 при ошибке открытия
+int save_events(const char *name, const Event *buffer, int count) {
     FILE *file;
     int saved = 0;
 
-    if (name == NULL || buffer == NULL || count <= 0) {
+    if (name == NULL || buffer == NULL || count < 0) {
+        return 0;
+    }
+    if (count == 0) {
         return 0;
     }
 
     file = fopen(name, "a");
-
+    
     if (file == NULL) {
-        printf("Не удалось открыть %s\n", name);
-        return 0;
+        return -1;
     }
 
     for (int i = 0; i < count; i++) {
-        if (fprintf(file, "%02d:%02d %d %d %d\n", buffer[i].h, buffer[i].m, buffer[i].node, 
-            buffer[i].events, buffer[i].failures) > 0) { 
-                saved++;
-            }
+        if (fprintf(file, "%02d:%02d %d %d %d\n", buffer[i].h, buffer[i].m, 
+            buffer[i].node, buffer[i].events, buffer[i].failures) > 0) {
+            saved++;
+        }
     }
 
     fclose(file);
