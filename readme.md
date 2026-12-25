@@ -36,7 +36,7 @@
 
 ### Формат входных данных
 
-- **Интерактивное меню (`main.c`):**
+1. **Интерактивное меню (`main.c`):**
     
     - `1` — ручной ввод через терминал (`manual_input`);
         
@@ -46,7 +46,7 @@
         
     - пустая строка (`\n` / `\r`) — завершение ввода и обработка остатка буфера.
         
-- **Строка события:** `HH:MM node events failures` (например, `14:38 1 10 67`), где:
+2. **Строка события:** `HH:MM node events failures` (например, `14:38 1 10 67`), где:
     
     - `HH` — часы (`00`–`23`), `MM` — минуты (`00`–`59`);
         
@@ -65,8 +65,8 @@
 ```
 project/
 ├── event.h             # Структура Event, макросы конфигурации и прототипы функций
-├── event_processing.c  # Парсинг, дедупликация, сортировка, поиск и сохранение событий
-├── input.c             # Ручной/файловый ввод и конвейер обработки буфера
+├── event_processing.c  # Считывание строк, удаление копий, сортировка, поиск и сохранение событий
+├── input.c             # Ручной/файловый ввод
 ├── main.c              # Инициализация локали, главное меню и итоговая статистика
 ├── input.txt           # Тестовый файл для режима 2
 ├── source              # Папка с ПЗ и схемами в форматах SVG и PNG
@@ -80,7 +80,7 @@ project/
 Bash
 
 ```shell
-gcc -Wall -Wextra -std=c11 main.c event_processing.c input_io.c -o access_control
+gcc -Wall -Wextra -std=c11 main.c event_processing.c input.c -o access_control
 ./access_control
 ```
 
@@ -89,7 +89,7 @@ gcc -Wall -Wextra -std=c11 main.c event_processing.c input_io.c -o access_contro
 DOS
 
 ```dos
-gcc -Wall -Wextra -std=c11 main.c event_processing.c input_io.c -o access_control.exe
+gcc -Wall -Wextra -std=c11 main.c event_processing.c input.c -o access_control.exe
 .\access_control.exe
 ```
 
